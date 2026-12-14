@@ -55,6 +55,7 @@ var InviteCodeRegisterEnabled = false
 var UserAgreementEnabled = false
 var PrivacyPolicyEnabled = false
 var OIDCAuthEnabled = false
+var SmartAdminCenterAuthEnabled = false
 var LinuxDoOAuthEnabled = false
 var LinuxDoOAuthTrustLevelEnabled = false
 var LinuxDoOAuthDynamicTrustLevel = true // 动态限制已注册用户的信任等级，关闭后已注册用户不受新等级限制影响
@@ -192,6 +193,11 @@ var OIDCClientSecret = ""
 var OIDCIssuer = ""
 var OIDCScopes = ""
 var OIDCUsernameClaims = ""
+
+var SmartAdminCenterIssuer = ""
+var SmartAdminCenterClientId = ""
+var SmartAdminCenterClientSecret = ""
+var SmartAdminCenterContactScopes = "phone email"
 
 var LinuxDoClientId = ""
 var LinuxDoClientSecret = ""

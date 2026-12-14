@@ -1,8 +1,8 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import React, { useEffect, useState } from 'react';
-import { showError } from 'utils/common';
+import React, { useEffect, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
+import { onOIDCAuthClicked, onSmartAdminCenterAuthClicked, showError } from 'utils/common';
 import useLogin from 'hooks/useLogin';
-import { onOIDCAuthClicked } from 'utils/common';
 
 // material-ui
 import { useTheme } from '@mui/material/styles';
@@ -19,7 +19,8 @@ import OAuthInviteCodeDialog from 'components/OAuthInviteCodeDialog';
 
 // ================================|| AUTH3 - LOGIN ||================================ //
 
-const OIDCOAuth = () => {
+const OIDCOAuth = ({ provider = 'oidc' }) => {
+  const isSmartAdminCenter = provider === 'smart-admin-center';
   const { t } = useTranslation();
   const theme = useTheme();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('md'));
@@ -29,62 +30,51 @@ const OIDCOAuth = () => {
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const { oidcLogin } = useLogin();
 
-  let navigate = useNavigate();
+  const navigate = useNavigate();
+  const submitted = useRef(false);
 
-  const sendCode = async (code, state, count) => {
-    const { success, message } = await oidcLogin(code, state);
-    if (!success) {
-      // 检查是否需要邀请码
-      if (message && message.startsWith('NEED_INVITE_CODE:')) {
-        const actualMessage = message.substring('NEED_INVITE_CODE:'.length);
-        setPrompt(actualMessage || '需要邀请码');
+  useEffect(() => {
+    // 授权码只能兑换一次，防止重复执行 effect 时再次提交。
+    if (submitted.current) return;
+    submitted.current = true;
+    const code = searchParams.get('code');
+    const state = searchParams.get('state');
+    const error = searchParams.get('error');
+
+    oidcLogin(code, state, provider, error).then(({ success, message }) => {
+      if (success) return;
+      if (message?.startsWith('NEED_INVITE_CODE:')) {
+        setPrompt(message.substring('NEED_INVITE_CODE:'.length) || t('registerForm.inviteCodeRequired'));
         setShowInviteDialog(true);
         return;
       }
+      if (message) showError(message);
+      setPrompt(t('login.oidcError'));
+      setTimeout(() => navigate('/login', { replace: true }), 2000);
+    });
+  }, [navigate, oidcLogin, provider, searchParams, t]);
 
-      if (message) {
-        showError(message);
-      }
-      if (count === 0) {
-        setPrompt(t('login.oidcError'));
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        navigate('/login');
-        return;
-      }
-      count++;
-      setPrompt(t('login.oidcCountError', { count }));
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      await sendCode(code, state, count);
-    }
-  };
-
-  // 处理邀请码确认 - 重新授权
-  const handleInviteCodeConfirm = () => {
+  // 验证邀请码后重新发起授权，使用新的 state 和授权码。
+  const handleInviteCodeConfirm = async () => {
     setShowInviteDialog(false);
-    setPrompt('邀请码已设置，正在重新授权...');
-
-    // 使用正确的OAuth发起流程，重新生成state并跳转到OIDC
-    setTimeout(() => {
+    setPrompt(t('common.processing'));
+    if (isSmartAdminCenter) {
+      const started = await onSmartAdminCenterAuthClicked();
+      if (!started) navigate('/login', { replace: true });
+    } else {
       onOIDCAuthClicked();
-    }, 1000);
+    }
   };
 
   // 处理邀请码对话框关闭
   const handleInviteCodeClose = () => {
     setShowInviteDialog(false);
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
-
-  useEffect(() => {
-    let code = searchParams.get('code');
-    let state = searchParams.get('state');
-    sendCode(code, state, 0).then();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <>
-      <AuthWrapper>
+      <AuthWrapper redirectIfLoggedIn={!isSmartAdminCenter}>
         <Grid container direction="column" justifyContent="flex-end">
           <Grid item xs={12}>
             <Grid container justifyContent="center" alignItems="center" sx={{ minHeight: 'calc(100vh - 136px)' }}>
@@ -101,7 +91,7 @@ const OIDCOAuth = () => {
                         <Grid item>
                           <Stack alignItems="center" justifyContent="center" spacing={1}>
                             <Typography color={theme.palette.primary.main} gutterBottom variant={matchDownSM ? 'h3' : 'h2'}>
-                              {t('login.oidcLogin')}
+                              {t(isSmartAdminCenter ? 'login.smartAdminCenterLogin' : 'login.oidcLogin')}
                             </Typography>
                           </Stack>
                         </Grid>
@@ -126,10 +116,14 @@ const OIDCOAuth = () => {
         open={showInviteDialog}
         onClose={handleInviteCodeClose}
         onConfirm={handleInviteCodeConfirm}
-        provider="oidc"
+        provider={provider}
       />
     </>
   );
+};
+
+OIDCOAuth.propTypes = {
+  provider: PropTypes.oneOf(['oidc', 'smart-admin-center'])
 };
 
 export default OIDCOAuth;

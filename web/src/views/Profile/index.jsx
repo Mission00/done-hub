@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -40,9 +41,12 @@ import {
   copy,
   deleteWebAuthnCredential,
   getWebAuthnCredentials,
+  isValidPhone,
+  normalizePhone,
   onGitHubOAuthClicked,
   onLarkOAuthClicked,
   onLinuxDoOAuthClicked,
+  onSmartAdminCenterAuthClicked,
   onWebAuthnRegister,
   renderQuota,
   showError,
@@ -58,12 +62,12 @@ import LinuxDoIcon from 'assets/images/icons/LinuxDoIcon';
 import { useTheme } from '@mui/material/styles';
 
 const validationSchema = Yup.object().shape({
-  username: Yup.string().required('用户名 不能为空').min(3, '用户名 不能小于 3 个字符'),
+  username: Yup.string().required('profilePage.usernameRequired'),
   display_name: Yup.string(),
-  password: Yup.string().test('password', '密码不能小于 8 个字符', (val) => {
+  password: Yup.string().test('password', 'profilePage.passwordMinLength', (val) => {
     return !val || val.length >= 8;
   }),
-  confirm_password: Yup.string().oneOf([Yup.ref('password'), null], '两次输入的密码不一致')
+  confirm_password: Yup.string().oneOf([Yup.ref('password'), null], 'profilePage.passwordsNotMatch')
 });
 
 function CustomTabPanel(props) {
@@ -96,6 +100,9 @@ function a11yProps(index) {
 export default function Profile() {
   const { t } = useTranslation();
   const [inputs, setInputs] = useState({});
+  const phoneInvalid = !isValidPhone(inputs.phone);
+  const pendingEmail = inputs.email ? '' : inputs.registration_email || '';
+  const emailAction = inputs.email ? t('profilePage.change') : pendingEmail ? t('profilePage.verifyEmail') : t('profilePage.bind');
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
   const [openWechat, setOpenWechat] = useState(false);
@@ -111,7 +118,8 @@ export default function Profile() {
   const account = useSelector((state) => state.account);
   const theme = useTheme();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('md'));
-  const [value, setValue] = useState(0);
+  const { state } = useLocation();
+  const [value, setValue] = useState(state?.tab === 'binding' ? 1 : 0);
 
   // Define the gradient animation
   const gradientAnimation = keyframes`
@@ -289,25 +297,31 @@ export default function Profile() {
   };
 
   const submit = async () => {
+    if (phoneInvalid || !inputs.id) return;
     try {
-      let inputValue = inputs;
-      // inputValue.username = trims(inputValue.username);
-      inputValue.display_name = trims(inputValue.display_name);
+      const inputValue = {
+        username: inputs.username,
+        display_name: trims(inputs.display_name),
+        phone: normalizePhone(inputs.phone),
+        password: inputs.password,
+        confirm_password: inputs.confirm_password
+      };
       // 空→null（清空回退系统默认，后端写 SQL NULL）；数字（含 0）→按字面阈值落库；负值夹到 0
-      const rt = inputValue.quota_remind_threshold;
+      const rt = inputs.quota_remind_threshold;
       inputValue.quota_remind_threshold = rt === '' || rt == null ? null : Math.max(0, Math.trunc(Number(rt)));
       // 提醒开关归一为显式布尔（未设/null 视为开启），确保后端 *bool 能落库
-      inputValue.quota_remind_enabled = inputValue.quota_remind_enabled !== false;
+      inputValue.quota_remind_enabled = inputs.quota_remind_enabled !== false;
       await validationSchema.validate(inputValue);
       const res = await API.put(`/api/user/self`, inputValue);
       const { success, message } = res.data;
       if (success) {
+        setInputs((prev) => ({ ...prev, phone: inputValue.phone, password: '', confirm_password: '' }));
         showSuccess(t('profilePage.updateSuccess'));
       } else {
         showError(message);
       }
     } catch (err) {
-      showError(err.message);
+      showError(err.message?.startsWith('profilePage.') ? t(err.message) : err.message);
     }
   };
 
@@ -448,6 +462,20 @@ export default function Profile() {
                     </FormControl>
                   </Grid>
                   <Grid xs={12}>
+                    <TextField
+                      fullWidth
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      autoComplete="tel"
+                      label={t('userPage.phone')}
+                      value={inputs.phone ?? ''}
+                      onChange={handleInputChange}
+                      error={phoneInvalid}
+                      helperText={t(phoneInvalid ? 'userPage.invalidPhone' : 'userPage.phoneHint')}
+                    />
+                  </Grid>
+                  <Grid xs={12}>
                     <FormControl fullWidth variant="outlined">
                       <InputLabel htmlFor="password">{t('profilePage.password')}</InputLabel>
                       <OutlinedInput
@@ -503,7 +531,7 @@ export default function Profile() {
                     </Stack>
                   </Grid>
                   <Grid xs={12} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <Button variant="contained" color="primary" onClick={submit}>
+                    <Button variant="contained" color="primary" onClick={submit} disabled={!inputs.id || phoneInvalid}>
                       {t('profilePage.submit')}
                     </Button>
                   </Grid>
@@ -533,15 +561,21 @@ export default function Profile() {
                             setOpenEmail(true);
                           }}
                         >
-                          {inputs.email ? t('profilePage.change') : t('profilePage.bind')}
+                          {emailAction}
                         </Button>
                       </Box>
                     ) : (
                       'Email'
                     )
                   }
-                  secondary={inputs.email ? `${t('profilePage.bound')}: ${inputs.email}` : t('profilePage.unbound')}
-                  secondaryTypographyProps={matchDownSM ? {} : { noWrap: true }}
+                  secondary={
+                    inputs.email
+                      ? `${t('profilePage.bound')}: ${inputs.email}`
+                      : pendingEmail
+                      ? t('profilePage.pendingEmail', { email: pendingEmail })
+                      : t('profilePage.unbound')
+                  }
+                  secondaryTypographyProps={{ sx: { overflowWrap: 'anywhere' } }}
                   sx={matchDownSM ? {} : { minWidth: 0, mr: 2 }}
                 />
                 {!matchDownSM && (
@@ -553,7 +587,7 @@ export default function Profile() {
                     }}
                     sx={{ ml: 2 }}
                   >
-                    {inputs.email ? t('profilePage.change') : t('profilePage.bind')}
+                    {emailAction}
                   </Button>
                 )}
               </ListItem>
@@ -722,6 +756,42 @@ export default function Profile() {
                   )}
                 </ListItem>
               )}
+              {status.smart_admin_center_auth && (
+                <ListItem divider>
+                  <ListItemAvatar>
+                    <Avatar sx={{ bgcolor: theme.palette.primary.light, color: theme.palette.primary.main }}>
+                      <IconShieldLock />
+                    </Avatar>
+                  </ListItemAvatar>
+                  <ListItemText
+                    primary="Smart Admin Center"
+                    secondary={
+                      inputs.smart_admin_center_id
+                        ? `${t('profilePage.bound')}: ${inputs.smart_admin_center_id}`
+                        : t('profilePage.unbound')
+                    }
+                    sx={{ minWidth: 0, mr: 2, overflowWrap: 'anywhere' }}
+                  />
+                  {inputs.smart_admin_center_id ? (
+                    <Button
+                      size={matchDownSM ? 'small' : 'medium'}
+                      variant="outlined"
+                      color="error"
+                      onClick={() => handleUnbind('smart-admin-center')}
+                    >
+                      {t('profilePage.unbind')}
+                    </Button>
+                  ) : (
+                    <Button
+                      size={matchDownSM ? 'small' : 'medium'}
+                      variant="outlined"
+                      onClick={() => onSmartAdminCenterAuthClicked({ bind: true })}
+                    >
+                      {t('profilePage.bind')}
+                    </Button>
+                  )}
+                </ListItem>
+              )}
               {status.linuxDo_oauth && (
                 <ListItem divider>
                   <ListItemAvatar>
@@ -886,6 +956,8 @@ export default function Profile() {
       <WechatModal open={openWechat} handleClose={handleWechatClose} wechatLogin={bindWeChat} qrCode={status.wechat_qrcode} />
       <EmailModal
         open={openEmail}
+        initialEmail={pendingEmail}
+        onBound={loadUser}
         turnstileSiteKey={turnstileSiteKey}
         turnstileEnabled={turnstileEnabled}
         handleClose={() => {

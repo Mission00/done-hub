@@ -21,6 +21,7 @@ const config = {
     linuxDo_client_id: '',
     linuxDo_oauth: false,
     oidc_auth: false,
+    smart_admin_center_auth: false,
     logo: '',
     quota_per_unit: 500000,
     server_address: '',

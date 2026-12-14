@@ -38,6 +38,7 @@ func GetStatus(c *gin.Context) {
 			"linuxDo_oauth":                  config.LinuxDoOAuthEnabled,
 			"linuxDo_client_id":              config.LinuxDoClientId,
 			"oidc_auth":                      config.OIDCAuthEnabled,
+			"smart_admin_center_auth":        config.SmartAdminCenterAuthEnabled,
 			"lark_login":                     config.LarkAuthEnabled,
 			"lark_client_id":                 config.LarkClientId,
 			"system_name":                    config.SystemName,
@@ -138,6 +139,19 @@ func agreementVersion(content string) string {
 	return fmt.Sprintf("%x", sum)[:32]
 }
 
+// 注册邮箱与发送验证码共用站点的域名限制，避免创建无法在本站验证的注册邮箱。
+func isEmailDomainAllowed(email string) bool {
+	if !config.EmailDomainRestrictionEnabled {
+		return true
+	}
+	for _, domain := range config.EmailDomainWhitelist {
+		if strings.HasSuffix(email, "@"+domain) {
+			return true
+		}
+	}
+	return false
+}
+
 func SendEmailVerification(c *gin.Context) {
 	email := c.Query("email")
 	if err := common.ValidateEmailStrict(email); err != nil {
@@ -147,21 +161,12 @@ func SendEmailVerification(c *gin.Context) {
 		})
 		return
 	}
-	if config.EmailDomainRestrictionEnabled {
-		allowed := false
-		for _, domain := range config.EmailDomainWhitelist {
-			if strings.HasSuffix(email, "@"+domain) {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			c.JSON(http.StatusOK, gin.H{
-				"success": false,
-				"message": "管理员启用了邮箱域名白名单，您的邮箱地址的域名不在白名单中",
-			})
-			return
-		}
+	if !isEmailDomainAllowed(email) {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "管理员启用了邮箱域名白名单，您的邮箱地址的域名不在白名单中",
+		})
+		return
 	}
 	if model.IsEmailAlreadyTaken(email) {
 		c.JSON(http.StatusOK, gin.H{

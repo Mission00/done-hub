@@ -53,6 +53,8 @@ func SetApiRouter(router *gin.Engine) {
 
 		apiRouter.GET("/oauth/endpoint", middleware.CriticalRateLimit(), middleware.SessionSecurity(), controller.OIDCEndpoint)
 		apiRouter.GET("/oauth/oidc", middleware.CriticalRateLimit(), middleware.SessionSecurity(), controller.OIDCAuth)
+		apiRouter.GET("/oauth/smart-admin-center/endpoint", middleware.CriticalRateLimit(), middleware.SessionSecurity(), controller.SmartAdminCenterEndpoint)
+		apiRouter.GET("/oauth/smart-admin-center", middleware.CriticalRateLimit(), middleware.SessionSecurity(), controller.SmartAdminCenterAuth)
 
 		apiRouter.GET("/oauth/linuxdo", middleware.CriticalRateLimit(), middleware.SessionSecurity(), controller.LinuxDoOAuth)
 		apiRouter.GET("/oauth/linuxdo/bind", middleware.CriticalRateLimit(), middleware.SessionSecurity(), middleware.UserAuth(), controller.LinuxDoBind)
@@ -94,6 +96,7 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/self", controller.GetSelf)
 				selfRoute.PUT("/self", controller.UpdateSelf)
 				selfRoute.POST("/unbind", controller.Unbind)
+				selfRoute.POST("/smart-admin-center/bind", middleware.CriticalRateLimit(), controller.SmartAdminCenterBind)
 				selfRoute.POST("/agree_terms", controller.AgreeToTerms)
 				// selfRoute.DELETE("/self", controller.DeleteSelf)
 				selfRoute.GET("/token", controller.GenerateAccessToken)

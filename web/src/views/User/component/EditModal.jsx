@@ -17,13 +17,14 @@ import {
   Select,
   MenuItem,
   IconButton,
+  TextField,
   FormHelperText
 } from '@mui/material';
 
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 
-import { showSuccess, showError, trims } from 'utils/common';
+import { isValidPhone, normalizePhone, showSuccess, showError, trims } from 'utils/common';
 import { API } from 'utils/api';
 import { useTranslation } from 'react-i18next';
 
@@ -31,6 +32,7 @@ const validationSchema = Yup.object().shape({
   is_edit: Yup.boolean(),
   username: Yup.string().required('userPage.usernameRequired'),
   display_name: Yup.string(),
+  phone: Yup.string().test('phone', 'userPage.invalidPhone', isValidPhone),
   password: Yup.string().when('is_edit', {
     is: false,
     then: Yup.string().required('userPage.passwordRequired'),
@@ -52,6 +54,7 @@ const originInputs = {
   is_edit: false,
   username: '',
   display_name: '',
+  phone: '',
   password: '',
   group: 'default'
 };
@@ -68,6 +71,7 @@ const EditModal = ({ open, userId, onCancel, onOk }) => {
 
     let res;
     values = trims(values);
+    values.phone = normalizePhone(values.phone);
     try {
       if (values.is_edit) {
         res = await API.put(`/api/user/`, { ...values, id: parseInt(userId) });
@@ -106,8 +110,7 @@ const EditModal = ({ open, userId, onCancel, onOk }) => {
       let res = await API.get(`/api/user/${userId}`);
       const { success, message, data } = res.data;
       if (success) {
-        data.is_edit = true;
-        setInputs(data);
+        setInputs({ ...data, is_edit: true, phone: data.phone ?? '' });
       } else {
         showError(message);
       }
@@ -185,6 +188,21 @@ const EditModal = ({ open, userId, onCancel, onOk }) => {
                   </FormHelperText>
                 )}
               </FormControl>
+
+              <TextField
+                fullWidth
+                id="user-phone"
+                name="phone"
+                label={t('userPage.phone')}
+                type="tel"
+                autoComplete="off"
+                value={values.phone}
+                onBlur={handleBlur}
+                onChange={handleChange}
+                error={Boolean(touched.phone && errors.phone)}
+                helperText={t(touched.phone && errors.phone ? errors.phone : 'userPage.phoneHint')}
+                sx={theme.typography.otherInput}
+              />
 
               <FormControl fullWidth error={Boolean(touched.password && errors.password)} sx={{ ...theme.typography.otherInput }}>
                 <InputLabel htmlFor="channel-password-label">{t('userPage.password')}</InputLabel>

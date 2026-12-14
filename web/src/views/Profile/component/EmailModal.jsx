@@ -15,6 +15,7 @@ import {
   FormHelperText
 } from '@mui/material';
 import { Formik } from 'formik';
+import { useTranslation } from 'react-i18next';
 import { showError, showSuccess } from 'utils/common';
 import { useTheme } from '@mui/material/styles';
 import * as Yup from 'yup';
@@ -23,11 +24,12 @@ import { API } from 'utils/api';
 import Turnstile from 'react-turnstile';
 
 const validationSchema = Yup.object().shape({
-  email: Yup.string().email('请输入正确的邮箱地址').required('邮箱不能为空'),
-  email_verification_code: Yup.string().required('验证码不能为空')
+  email: Yup.string().email('registerForm.validEmailRequired').required('registerForm.emailRequired'),
+  email_verification_code: Yup.string().required('registerForm.verificationCodeRequired')
 });
 
-const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) => {
+const EmailModal = ({ open, initialEmail, onBound, handleClose, turnstileSiteKey, turnstileEnabled }) => {
+  const { t } = useTranslation();
   const theme = useTheme();
   const [countdown, setCountdown] = useState(30);
   const [disableButton, setDisableButton] = useState(false);
@@ -40,13 +42,14 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
     setLoading(true);
     setSubmitting(true);
     try {
-      const res = await API.get(`/api/oauth/email/bind?email=${values.email}&code=${values.email_verification_code}`);
+      const res = await API.get('/api/oauth/email/bind', { params: { email: values.email, code: values.email_verification_code } });
       const { success, message } = res.data;
       if (success) {
-        showSuccess('邮箱账户绑定成功！');
+        showSuccess(t('common.bindOk'));
         setSubmitting(false);
         setStatus({ success: true });
         handleClose();
+        onBound();
       } else {
         showError(message);
         setErrors({ submit: message });
@@ -72,11 +75,11 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
 
   const handleSendCode = async (email) => {
     if (email === '') {
-      showError('请输入邮箱');
+      showError(t('registerForm.enterEmail'));
       return;
     }
     if (turnstileEnabled && turnstileToken === '') {
-      showError('请稍后几秒重试，Turnstile 正在检查用户环境！');
+      showError(t('registerForm.turnstileError'));
       return;
     }
     setDisableButton(true);
@@ -96,12 +99,12 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
 
   return (
     <Dialog open={open} onClose={handleClose}>
-      <DialogTitle>绑定邮箱</DialogTitle>
+      <DialogTitle>{t('profilePage.bindEmail')}</DialogTitle>
       <DialogContent>
         <Grid container direction="column" alignItems="center">
           <Formik
             initialValues={{
-              email: '',
+              email: initialEmail,
               email_verification_code: ''
             }}
             enableReinitialize
@@ -127,7 +130,7 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
                           onClick={() => handleSendCode(values.email)}
                           disabled={disableButton || loading}
                         >
-                          {disableButton ? `重新发送(${countdown})` : '获取验证码'}
+                          {disableButton ? t('registerForm.resendCode', { countdown }) : t('registerForm.getCode')}
                         </Button>
                       </InputAdornment>
                     }
@@ -135,7 +138,7 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
                   />
                   {touched.email && errors.email && (
                     <FormHelperText error id="helper-email">
-                      {errors.email}
+                      {t(errors.email)}
                     </FormHelperText>
                   )}
                 </FormControl>
@@ -144,7 +147,7 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
                   error={Boolean(touched.email_verification_code && errors.email_verification_code)}
                   sx={{ ...theme.typography.customInput }}
                 >
-                  <InputLabel htmlFor="email_verification_code">验证码</InputLabel>
+                  <InputLabel htmlFor="email_verification_code">{t('common.verificationCode')}</InputLabel>
                   <OutlinedInput
                     id="email_verification_code"
                     type="text"
@@ -156,7 +159,7 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
                   />
                   {touched.email_verification_code && errors.email_verification_code && (
                     <FormHelperText error id="helper-email_verification_code">
-                      {errors.email_verification_code}
+                      {t(errors.email_verification_code)}
                     </FormHelperText>
                   )}
                 </FormControl>
@@ -170,9 +173,9 @@ const EmailModal = ({ open, handleClose, turnstileSiteKey, turnstileEnabled }) =
                   />
                 )}
                 <DialogActions>
-                  <Button onClick={handleClose}>取消</Button>
+                  <Button onClick={handleClose}>{t('common.cancel')}</Button>
                   <Button disableElevation disabled={loading} type="submit" variant="contained" color="primary">
-                    提交
+                    {t('common.submit')}
                   </Button>
                 </DialogActions>
               </form>
@@ -188,6 +191,8 @@ export default EmailModal;
 
 EmailModal.propTypes = {
   open: PropTypes.bool,
+  initialEmail: PropTypes.string.isRequired,
+  onBound: PropTypes.func.isRequired,
   handleClose: PropTypes.func,
   turnstileSiteKey: PropTypes.string,
   turnstileEnabled: PropTypes.bool

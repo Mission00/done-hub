@@ -82,6 +82,10 @@ const OtherRoutes = {
       element: <OIDCOAuth />
     },
     {
+      path: '/oauth/smart-admin-center',
+      element: <OIDCOAuth provider="smart-admin-center" />
+    },
+    {
       path: '/oauth/lark',
       element: <LarkOAuth />
     },

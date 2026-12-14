@@ -12,15 +12,15 @@ const AuthStyle = styled('div')(({ theme }) => ({
 }));
 
 // eslint-disable-next-line
-const AuthWrapper = ({ children }) => {
+const AuthWrapper = ({ children, redirectIfLoggedIn = true }) => {
   const account = useSelector((state) => state.account);
   const { isUserLoaded } = useContext(UserContext);
   const navigate = useNavigate();
   useEffect(() => {
-    if (isUserLoaded && account.user) {
+    if (redirectIfLoggedIn && isUserLoaded && account.user) {
       navigate('/panel');
     }
-  }, [account, navigate, isUserLoaded]);
+  }, [account, navigate, isUserLoaded, redirectIfLoggedIn]);
 
   // 在用户信息加载完成前显示加载状态
   if (!isUserLoaded) {

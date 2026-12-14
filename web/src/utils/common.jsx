@@ -133,6 +133,21 @@ export async function onOIDCAuthClicked(openInNewTab = false) {
     window.location.href = url;
   }
 }
+
+export async function onSmartAdminCenterAuthClicked({ bind = false } = {}) {
+  try {
+    const res = bind ? await API.post('/api/user/smart-admin-center/bind') : await API.get('/api/oauth/smart-admin-center/endpoint');
+    if (!res?.data?.success || !res.data.data) {
+      if (res?.data?.message) showError(res.data.message);
+      return false;
+    }
+    window.location.href = res.data.data;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function onWebAuthnClicked(username, showError, showSuccess, navigateToStatus) {
   // Remove username check to support discoverable login
   // if (!username || username.trim() === '') {
@@ -631,6 +646,15 @@ export function removeTrailingSlash(url) {
   } else {
     return url;
   }
+}
+
+export function normalizePhone(phone) {
+  return (phone ?? '').trim().replace(/^\+86\s*(?=1\d{10}$)/, '');
+}
+
+export function isValidPhone(phone) {
+  const value = normalizePhone(phone);
+  return value === '' || /^1\d{10}$/.test(value);
 }
 
 export function trims(values) {

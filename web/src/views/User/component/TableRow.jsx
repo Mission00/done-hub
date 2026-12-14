@@ -10,7 +10,8 @@ import {
   TableCell,
   TableRow,
   TextField,
-  Tooltip
+  Tooltip,
+  Typography
 } from '@mui/material'
 
 import Label from 'ui-component/Label'
@@ -105,7 +106,14 @@ export default function UsersTableRow({ item, manageUser, handleOpenModal, setMo
       <TableRow tabIndex={item.id}>
         <TableCell>{item.id}</TableCell>
 
-        <TableCell>{item.username}</TableCell>
+        <TableCell>
+          {item.username}
+          {item.phone && (
+            <Typography variant="caption" display="block" color="text.secondary" noWrap>
+              {item.phone.slice(0, 3)}****{item.phone.slice(-4)}
+            </Typography>
+          )}
+        </TableCell>
 
         <TableCell>
           <Label>{item.group}</Label>

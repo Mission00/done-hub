@@ -1,12 +1,29 @@
 package common
 
 import (
+	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
 var Validate *validator.Validate
+
+var mobilePattern = regexp.MustCompile(`^1[0-9]{10}$`)
+
+// NormalizePhone 与认证中心的手机号规则一致。空值使用 SQL NULL，避免多个未设置号码的账号相互冲突。
+func NormalizePhone(raw string) (*string, error) {
+	phone := strings.TrimSpace(raw)
+	if phone == "" {
+		return nil, nil
+	}
+	phone = strings.TrimSpace(strings.TrimPrefix(phone, "+86"))
+	if !mobilePattern.MatchString(phone) {
+		return nil, errors.New("请输入有效的 11 位手机号")
+	}
+	return &phone, nil
+}
 
 // ValidateEmailStrict 严格验证邮箱格式，防止恶意别名注册
 func ValidateEmailStrict(email string) error {

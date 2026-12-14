@@ -12,8 +12,11 @@ import {
   Divider,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   InputLabel,
+  MenuItem,
   OutlinedInput,
+  Select,
   Stack,
   TextField,
   Typography
@@ -45,6 +48,11 @@ const SystemSetting = () => {
     OIDCIssuer: '',
     OIDCScopes: '',
     OIDCUsernameClaims: '',
+    SmartAdminCenterAuthEnabled: '',
+    SmartAdminCenterIssuer: '',
+    SmartAdminCenterClientId: '',
+    SmartAdminCenterClientSecret: '',
+    SmartAdminCenterContactScopes: 'phone email',
     Notice: '',
     SMTPServer: '',
     SMTPPort: '',
@@ -119,6 +127,7 @@ const SystemSetting = () => {
       case 'WeChatAuthEnabled':
       case 'LarkAuthEnabled':
       case 'OIDCAuthEnabled':
+      case 'SmartAdminCenterAuthEnabled':
       case 'LinuxDoOAuthEnabled':
       case 'LinuxDoOAuthTrustLevelEnabled':
       case 'LinuxDoOAuthDynamicTrustLevel':
@@ -181,6 +190,10 @@ const SystemSetting = () => {
       name === 'OIDCIssuer' ||
       name === 'OIDCScopes' ||
       name === 'OIDCUsernameClaims' ||
+      name === 'SmartAdminCenterIssuer' ||
+      name === 'SmartAdminCenterClientId' ||
+      name === 'SmartAdminCenterClientSecret' ||
+      name === 'SmartAdminCenterContactScopes' ||
       name === 'WeChatServerAddress' ||
       name === 'WeChatServerToken' ||
       name === 'WeChatAccountQRCodeImageURL' ||
@@ -304,6 +317,16 @@ const SystemSetting = () => {
     if (originInputs['OIDCUsernameClaims'] !== inputs.OIDCUsernameClaims) {
       await updateOption('OIDCUsernameClaims', inputs.OIDCUsernameClaims)
     }
+  }
+
+  const submitSmartAdminCenter = async() => {
+    for (const key of ['SmartAdminCenterIssuer', 'SmartAdminCenterClientId', 'SmartAdminCenterClientSecret', 'SmartAdminCenterContactScopes']) {
+      const value = inputs[key]?.trim() || ''
+      if (key === 'SmartAdminCenterClientSecret' && !value) continue
+      if (originInputs[key] !== value && !(await updateOptionWithoutRefresh(key, value))) return
+    }
+    await getOptions()
+    showSuccess(t('common.saveSuccess'))
   }
 
   const submitLinuxDoOAuth = async() => {
@@ -514,6 +537,19 @@ const SystemSetting = () => {
                 label={t('setting_index.systemSettings.configureLoginRegister.oidcAuth')}
                 control={<Checkbox checked={inputs.OIDCAuthEnabled === 'true'} onChange={handleInputChange}
                                    name="OIDCAuthEnabled"/>}
+              />
+            </Grid>
+            <Grid xs={12} md={3}>
+              <FormControlLabel
+                label={t('setting_index.systemSettings.configureLoginRegister.smartAdminCenterAuth')}
+                control={
+                  <Checkbox
+                    checked={inputs.SmartAdminCenterAuthEnabled === 'true'}
+                    onChange={handleInputChange}
+                    name="SmartAdminCenterAuthEnabled"
+                    disabled={loading}
+                  />
+                }
               />
             </Grid>
             <Grid xs={12} md={3}>
@@ -1029,6 +1065,77 @@ const SystemSetting = () => {
             <Grid xs={12}>
               <Button variant="contained" onClick={submitOIDCOAuth}>
                 {t('setting_index.systemSettings.configureOIDCAuthorization.saveButton')}
+              </Button>
+            </Grid>
+          </Grid>
+        </SubCard>
+
+        <SubCard
+          title={t('setting_index.systemSettings.configureSmartAdminCenter.title')}
+          subTitle={t('setting_index.systemSettings.configureSmartAdminCenter.subTitle')}
+        >
+          <Grid container spacing={{ xs: 3, sm: 2, md: 4 }}>
+            <Grid xs={12}>
+              <Alert severity="info" sx={{ overflowWrap: 'anywhere' }}>
+                {t('setting_index.systemSettings.configureSmartAdminCenter.redirectUri')}{' '}
+                <b>{`${(inputs.ServerAddress || '').replace(/\/+$/, '')}/oauth/smart-admin-center`}</b>
+              </Alert>
+            </Grid>
+            <Grid xs={12} md={4}>
+              <TextField
+                fullWidth
+                name="SmartAdminCenterIssuer"
+                value={inputs.SmartAdminCenterIssuer || ''}
+                onChange={handleInputChange}
+                label={t('setting_index.systemSettings.configureOIDCAuthorization.issuer')}
+                placeholder="https://auth.example.com"
+                disabled={loading}
+              />
+            </Grid>
+            <Grid xs={12} md={4}>
+              <TextField
+                fullWidth
+                name="SmartAdminCenterClientId"
+                value={inputs.SmartAdminCenterClientId || ''}
+                onChange={handleInputChange}
+                label={t('setting_index.systemSettings.configureOIDCAuthorization.clientId')}
+                disabled={loading}
+              />
+            </Grid>
+            <Grid xs={12} md={4}>
+              <TextField
+                fullWidth
+                name="SmartAdminCenterClientSecret"
+                type="password"
+                autoComplete="new-password"
+                value={inputs.SmartAdminCenterClientSecret || ''}
+                onChange={handleInputChange}
+                label={t('setting_index.systemSettings.configureOIDCAuthorization.clientSecret')}
+                helperText={t('setting_index.systemSettings.configureSmartAdminCenter.secretHint')}
+                disabled={loading}
+              />
+            </Grid>
+            <Grid xs={12}>
+              <FormControl fullWidth disabled={loading}>
+                <InputLabel id="smart-contact-scopes">{t('setting_index.systemSettings.configureSmartAdminCenter.contactScopes')}</InputLabel>
+                <Select
+                  labelId="smart-contact-scopes"
+                  label={t('setting_index.systemSettings.configureSmartAdminCenter.contactScopes')}
+                  name="SmartAdminCenterContactScopes"
+                  value={inputs.SmartAdminCenterContactScopes || 'phone email'}
+                  onChange={handleInputChange}
+                >
+                  <MenuItem value="phone email">{t('setting_index.systemSettings.configureSmartAdminCenter.phoneOrEmail')}</MenuItem>
+                  <MenuItem value="phone">{t('setting_index.systemSettings.configureSmartAdminCenter.phoneOnly')}</MenuItem>
+                  <MenuItem value="email">{t('setting_index.systemSettings.configureSmartAdminCenter.emailOnly')}</MenuItem>
+                  <MenuItem value="none">{t('setting_index.systemSettings.configureSmartAdminCenter.noRegistration')}</MenuItem>
+                </Select>
+                <FormHelperText>{t('setting_index.systemSettings.configureSmartAdminCenter.scopeHint')}</FormHelperText>
+              </FormControl>
+            </Grid>
+            <Grid xs={12}>
+              <Button variant="contained" onClick={submitSmartAdminCenter} disabled={loading}>
+                {t('setting_index.systemSettings.configureSmartAdminCenter.saveButton')}
               </Button>
             </Grid>
           </Grid>

@@ -26,8 +26,12 @@ type User struct {
 	Role                       int            `json:"role" gorm:"type:int;default:1"`   // admin, common
 	Status                     int            `json:"status" gorm:"type:int;default:1"` // enabled, disabled
 	Email                      string         `json:"email" gorm:"index" validate:"max=50"`
+	Phone                      *string        `json:"phone" gorm:"size:11;uniqueIndex"`
+	RegistrationEmail          *string        `json:"registration_email,omitempty" gorm:"size:50;uniqueIndex"` // 尚未通过本站邮箱验证，不参与登录及找回密码
 	AvatarUrl                  string         `json:"avatar_url" gorm:"type:varchar(500);column:avatar_url;default:''"`
 	OidcId                     string         `json:"oidc_id" gorm:"column:oidc_id;index"`
+	SmartAdminCenterIssuer     string         `json:"-" gorm:"size:512;uniqueIndex:idx_users_smart_admin_center"`
+	SmartAdminCenterId         *string        `json:"smart_admin_center_id" gorm:"column:smart_admin_center_id;size:255;uniqueIndex:idx_users_smart_admin_center"`
 	GitHubId                   string         `json:"github_id" gorm:"column:github_id;index"`
 	GitHubIdNew                int            `json:"github_id_new" gorm:"column:github_id_new;index"`
 	WeChatId                   string         `json:"wechat_id" gorm:"column:wechat_id;index"`
@@ -92,7 +96,9 @@ func GetUsersList(params *GenericParams) (*DataResult[User], error) {
 		if common.UsingPostgreSQL {
 			groupCol = `"group"`
 		}
-		db = db.Where("id = ? or username LIKE ? or email LIKE ? or display_name LIKE ? or "+groupCol+" LIKE ? or linuxdo_username LIKE ?", utils.String2Int(params.Keyword), params.Keyword+"%", params.Keyword+"%", params.Keyword+"%", params.Keyword+"%", params.Keyword+"%")
+		prefix := params.Keyword + "%"
+		db = db.Where("id = ? or username LIKE ? or email LIKE ? or registration_email LIKE ? or phone LIKE ? or display_name LIKE ? or "+groupCol+" LIKE ? or linuxdo_username LIKE ?",
+			utils.String2Int(params.Keyword), prefix, prefix, prefix, strings.TrimPrefix(prefix, "+86"), prefix, prefix, prefix)
 	}
 
 	return PaginateAndOrder[User](db, &params.PaginationParams, &users, allowedUserOrderFields)
@@ -247,8 +253,32 @@ func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
 }
 
 func (user *User) Update(updatePassword bool) error {
+	return user.update(updatePassword, nil)
+}
+
+// UpdateProfile 只在编辑资料时更新手机号。省略字段保持原值，显式传空字符串清空。
+func (user *User) UpdateProfile(updatePassword bool, fields map[string]any) error {
+	if fields == nil {
+		fields = make(map[string]any)
+	}
+	if user.Phone != nil {
+		phone, err := common.NormalizePhone(*user.Phone)
+		if err != nil {
+			return err
+		}
+		if phone != nil && RecordExists(&User{}, "phone", *phone, user.Id) {
+			return errors.New("手机号已被其他账号使用")
+		}
+		fields["phone"] = phone
+	}
+	return user.update(updatePassword, fields)
+}
+
+func (user *User) update(updatePassword bool, fields map[string]any) error {
 	var err error
-	omitFields := []string{"quota", "used_quota", "request_count", "aff_count", "aff_quota", "aff_history"}
+	// 普通更新（包括登录时间回写）不能覆盖联系方式及第三方绑定。
+	omitFields := []string{"quota", "used_quota", "request_count", "aff_count", "aff_quota", "aff_history",
+		"smart_admin_center_issuer", "smart_admin_center_id", "phone", "registration_email"}
 
 	if updatePassword {
 		user.Password, err = common.Password2Hash(user.Password)
@@ -259,7 +289,23 @@ func (user *User) Update(updatePassword bool) error {
 		omitFields = append(omitFields, "password")
 	}
 
-	err = DB.Model(user).Omit(omitFields...).Updates(user).Error
+	save := func(tx *gorm.DB) error {
+		return tx.Model(user).Omit(omitFields...).Updates(user).Error
+	}
+	if len(fields) == 0 {
+		err = save(DB)
+	} else {
+		err = DB.Transaction(func(tx *gorm.DB) error {
+			if err := save(tx); err != nil {
+				return err
+			}
+			// map 同时支持写入 NULL 和 false，失败时连同密码、显示名一起回滚。
+			if err := tx.Model(user).Updates(fields).Error; err != nil {
+				return errors.New("保存用户资料失败，请检查手机号是否已被使用")
+			}
+			return nil
+		})
+	}
 
 	if err == nil && user.Role == config.RoleRootUser {
 		config.RootUserEmail = user.Email
@@ -357,7 +403,12 @@ func (user *User) Delete() error {
 		return err
 	}
 
-	err = DB.Delete(user).Error
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(user).Updates(map[string]any{"phone": nil, "registration_email": nil}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(user).Error
+	})
 	if err != nil {
 		return err
 	}
@@ -452,6 +503,52 @@ func (user *User) FillUserByLarkId() error {
 		return errors.New("lark id 为空！")
 	}
 	DB.Where(User{LarkId: user.LarkId}).First(user)
+	return nil
+}
+
+// CheckRegistrationContact 在消耗邀请码前检查冲突。并发注册由手机号、待验证邮箱各自的唯一索引兜底。
+func CheckRegistrationContact(tx *gorm.DB, phone, email *string) error {
+	query := tx.Model(&User{})
+	switch {
+	case phone != nil:
+		query = query.Where("phone = ?", *phone)
+	case email != nil:
+		query = query.Where("LOWER(email) = ? OR registration_email = ?", *email, *email)
+	default:
+		return errors.New("缺少注册联系方式")
+	}
+	var count int64
+	if err := query.Count(&count).Error; err != nil {
+		return errors.New("无法检查注册联系方式")
+	}
+	if count != 0 {
+		return errors.New("该联系方式已被使用，请登录原账号后在个人设置中绑定 Smart Admin Center")
+	}
+	return nil
+}
+
+// 保留 ErrRecordNotFound 供首次注册判断。软删除账号仍占用身份，不能以此绕过禁用。
+func GetUserBySmartAdminCenter(issuer, subject string) (*User, error) {
+	var user User
+	err := DB.Unscoped().Where("smart_admin_center_issuer = ? AND smart_admin_center_id = ?", issuer, subject).First(&user).Error
+	if err != nil {
+		return nil, err
+	}
+	// 数据库排序规则可能忽略大小写，OIDC 身份必须精确匹配。
+	if user.SmartAdminCenterIssuer != issuer || user.SmartAdminCenterId == nil || *user.SmartAdminCenterId != subject {
+		return nil, errors.New("Smart Admin Center 身份不匹配")
+	}
+	return &user, nil
+}
+
+func BindSmartAdminCenter(userID int, issuer, subject string) error {
+	// 条件更新防止覆盖已有绑定，联合唯一索引防止同一身份绑定多个账号。
+	result := DB.Model(&User{}).
+		Where("id = ? AND status = ? AND smart_admin_center_id IS NULL", userID, config.UserStatusEnabled).
+		Updates(map[string]any{"smart_admin_center_issuer": issuer, "smart_admin_center_id": subject})
+	if result.Error != nil || result.RowsAffected != 1 {
+		return errors.New("绑定失败，请确认账号可用且双方均未绑定 Smart Admin Center")
+	}
 	return nil
 }
 

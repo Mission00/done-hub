@@ -636,7 +636,7 @@ func UpdateUser(c *gin.Context) {
 		updatedUser.Password = "" // rollback to what it should be
 	}
 	updatePassword := updatedUser.Password != ""
-	if err := updatedUser.Update(updatePassword); err != nil {
+	if err := updatedUser.UpdateProfile(updatePassword, nil); err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": err.Error(),
@@ -678,21 +678,14 @@ func UpdateSelf(c *gin.Context) {
 		// Username:    user.Username,
 		Password:    user.Password,
 		DisplayName: user.DisplayName,
+		Phone:       user.Phone,
 	}
 	if user.Password == "$I_LOVE_U" {
 		user.Password = "" // rollback to what it should be
 		cleanUser.Password = ""
 	}
 	updatePassword := user.Password != ""
-	if err := cleanUser.Update(updatePassword); err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
-		return
-	}
-
-	// 额度提醒设置单独用 map 更新：结构体 Updates 会跳过零值/false，而“阈值设为 0/清空回退默认”“关闭提醒”都必须能落库。
+	// 额度提醒设置用 map 更新：结构体 Updates 会跳过零值/false，而“阈值设为 0/清空回退默认”“关闭提醒”都必须能落库。
 	// /api/user/self 只有个人设置页一个调用方且总是携带这两个字段，故阈值直接写指针：nil→SQL NULL（回退系统默认）、非 nil→字面值。
 	remindFields := map[string]interface{}{
 		"quota_remind_threshold": user.QuotaRemindThreshold,
@@ -700,7 +693,7 @@ func UpdateSelf(c *gin.Context) {
 	if user.QuotaRemindEnabled != nil {
 		remindFields["quota_remind_enabled"] = *user.QuotaRemindEnabled
 	}
-	if err := model.UpdateUser(c.GetInt("id"), remindFields); err != nil {
+	if err := cleanUser.UpdateProfile(updatePassword, remindFields); err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": err.Error(),
@@ -813,6 +806,17 @@ func CreateUser(c *gin.Context) {
 		Username:    user.Username,
 		Password:    user.Password,
 		DisplayName: user.DisplayName,
+	}
+	if user.Phone != nil {
+		cleanUser.Phone, err = common.NormalizePhone(*user.Phone)
+		if err != nil {
+			common.APIRespondWithError(c, http.StatusOK, err)
+			return
+		}
+		if cleanUser.Phone != nil && model.IsFieldAlreadyTaken("phone", *cleanUser.Phone) {
+			common.APIRespondWithError(c, http.StatusOK, errors.New("手机号已被其他账号使用"))
+			return
+		}
 	}
 	if err := cleanUser.Insert(0); err != nil {
 		c.JSON(http.StatusOK, gin.H{
@@ -993,9 +997,12 @@ func EmailBind(c *gin.Context) {
 		})
 		return
 	}
-	user.Email = email
-	// no need to check if this email already taken, because we have used verification code to check it
-	err = user.Update(false)
+	// 通过本站验证码后才提升为可用于找回密码的邮箱，同时清除注册时的待验证资料。
+	if model.RecordExists(&model.User{}, "email", email, id) {
+		common.APIRespondWithError(c, http.StatusOK, errors.New("该邮箱已被使用"))
+		return
+	}
+	err = model.UpdateUser(id, map[string]any{"email": email, "registration_email": nil})
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
@@ -1004,6 +1011,10 @@ func EmailBind(c *gin.Context) {
 		return
 	}
 
+	common.DeleteKey(email, common.EmailVerificationPurpose)
+	if user.Role == config.RoleRootUser {
+		config.RootUserEmail = email
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1092,6 +1103,16 @@ type UnbindRequest struct {
 	Type string `json:"type"`
 }
 
+func canUnbindSmartAdminCenter(user *model.User) bool {
+	return (config.PasswordLoginEnabled && user.Password != "") ||
+		(config.GitHubOAuthEnabled && (user.GitHubIdNew != 0 || (!config.GitHubOldIdCloseEnabled && user.GitHubId != ""))) ||
+		(config.OIDCAuthEnabled && user.OidcId != "") ||
+		(config.LarkAuthEnabled && user.LarkId != "") ||
+		(config.WeChatAuthEnabled && user.WeChatId != "") ||
+		(config.LinuxDoOAuthEnabled && user.LinuxDoId != 0) ||
+		len(model.GetUserWebAuthnCredentials(user.Id)) > 0
+}
+
 func Unbind(c *gin.Context) {
 	var req UnbindRequest
 	err := json.NewDecoder(c.Request.Body).Decode(&req)
@@ -1103,7 +1124,7 @@ func Unbind(c *gin.Context) {
 		return
 	}
 	id := c.GetInt("id")
-	user, err := model.GetUserById(id, false)
+	user, err := model.GetUserById(id, req.Type == "smart-admin-center")
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
@@ -1122,6 +1143,13 @@ func Unbind(c *gin.Context) {
 		updates["lark_id"] = ""
 	case "oidc":
 		updates["oidc_id"] = ""
+	case "smart-admin-center":
+		if !canUnbindSmartAdminCenter(user) {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "请先设置密码或绑定其他可用登录方式"})
+			return
+		}
+		updates["smart_admin_center_issuer"] = nil
+		updates["smart_admin_center_id"] = nil
 	case "linuxdo":
 		updates["linuxdo_id"] = 0
 		updates["linuxdo_username"] = ""

@@ -29,7 +29,7 @@ const OAuthInviteCodeDialog = ({
 
   const handleSubmit = async() => {
     if (!inviteCode.trim()) {
-      setError('请输入邀请码')
+      setError(t('registerForm.inviteCodeRequired'))
       return
     }
 
@@ -45,10 +45,10 @@ const OAuthInviteCodeDialog = ({
       if (success) {
         onConfirm()
       } else {
-        setError(message || '验证失败')
+        setError(message || t('login.inviteInvalid'))
       }
     } catch (err) {
-      setError('网络错误，请重试')
+      setError(t('common.unableServer'))
     } finally {
       setLoading(false)
     }
@@ -58,6 +58,7 @@ const OAuthInviteCodeDialog = ({
     const providerNames = {
       github: 'GitHub',
       oidc: 'OIDC',
+      'smart-admin-center': 'Smart Admin Center',
       lark: '飞书',
       linuxdo: 'Linux Do',
       wechat: '微信'
@@ -75,10 +76,10 @@ const OAuthInviteCodeDialog = ({
     >
       <DialogTitle>
         <Typography variant="h6" component="div">
-          {getProviderName(provider)} 登录
+          {t('login.inviteTitle', { provider: getProviderName(provider) })}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          管理员开启了邀请码注册，请输入邀请码后继续登录
+          {t('login.invitePrompt')}
         </Typography>
       </DialogTitle>
 
@@ -94,17 +95,15 @@ const OAuthInviteCodeDialog = ({
 
           <TextField
             fullWidth
-            label="邀请码"
+            label={t('login.inviteCode')}
             value={inviteCode}
             onChange={(e) => {
               setInviteCode(e.target.value)
               setError('')
             }}
-            placeholder="请输入邀请码"
             margin="normal"
             required
             disabled={loading}
-            helperText="必填项"
             autoFocus
           />
         </Box>
@@ -116,7 +115,7 @@ const OAuthInviteCodeDialog = ({
           disabled={loading}
           color="inherit"
         >
-          取消
+          {t('common.cancel')}
         </Button>
 
         <Button
@@ -125,7 +124,7 @@ const OAuthInviteCodeDialog = ({
           variant="contained"
           startIcon={loading ? <CircularProgress size={20}/> : null}
         >
-          {loading ? '验证中...' : '确认并继续'}
+          {loading ? t('common.processing') : t('login.inviteContinue')}
         </Button>
       </DialogActions>
     </Dialog>

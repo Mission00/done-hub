@@ -36,6 +36,7 @@ func InitOptionMap() {
 	config.GlobalOption.RegisterBool("WeChatAuthEnabled", &config.WeChatAuthEnabled)
 	config.GlobalOption.RegisterBool("LarkAuthEnabled", &config.LarkAuthEnabled)
 	config.GlobalOption.RegisterBool("OIDCAuthEnabled", &config.OIDCAuthEnabled)
+	config.GlobalOption.RegisterBool("SmartAdminCenterAuthEnabled", &config.SmartAdminCenterAuthEnabled)
 	config.GlobalOption.RegisterBool("LinuxDoOAuthEnabled", &config.LinuxDoOAuthEnabled)
 	config.GlobalOption.RegisterBool("InviteCodeRegisterEnabled", &config.InviteCodeRegisterEnabled)
 	config.GlobalOption.RegisterBool("UserAgreementEnabled", &config.UserAgreementEnabled)
@@ -91,6 +92,11 @@ func InitOptionMap() {
 	config.GlobalOption.RegisterString("OIDCIssuer", &config.OIDCIssuer)
 	config.GlobalOption.RegisterString("OIDCScopes", &config.OIDCScopes)
 	config.GlobalOption.RegisterString("OIDCUsernameClaims", &config.OIDCUsernameClaims)
+
+	config.GlobalOption.RegisterString("SmartAdminCenterIssuer", &config.SmartAdminCenterIssuer)
+	config.GlobalOption.RegisterString("SmartAdminCenterClientId", &config.SmartAdminCenterClientId)
+	config.GlobalOption.RegisterString("SmartAdminCenterClientSecret", &config.SmartAdminCenterClientSecret)
+	config.GlobalOption.RegisterString("SmartAdminCenterContactScopes", &config.SmartAdminCenterContactScopes)
 
 	config.GlobalOption.RegisterString("LinuxDoClientId", &config.LinuxDoClientId)
 	config.GlobalOption.RegisterString("LinuxDoClientSecret", &config.LinuxDoClientSecret)

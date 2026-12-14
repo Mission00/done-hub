@@ -2,6 +2,7 @@ package controller
 
 import (
 	"done-hub/common/config"
+	"done-hub/common/oidc"
 	"done-hub/common/utils"
 	"done-hub/model"
 	"done-hub/safty"
@@ -67,6 +68,18 @@ func UpdateOption(c *gin.Context) {
 				"message": "无法启用 OIDC，请先填入OIDC信息！",
 			})
 			return
+		}
+	case "SmartAdminCenterContactScopes":
+		if !oidc.ValidContactScopes(option.Value) {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "请选择有效的联系方式授权范围"})
+			return
+		}
+	case "SmartAdminCenterAuthEnabled":
+		if option.Value == "true" {
+			if err := oidc.ValidateSmartAdminCenterConfig(); err != nil {
+				c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+				return
+			}
 		}
 	case "LinuxDoOAuthEnabled":
 		if option.Value == "true" && (config.LinuxDoClientId == "" || config.LinuxDoClientSecret == "") {

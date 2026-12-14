@@ -54,20 +54,21 @@ const useLogin = () => {
     }
   };
 
-  const oidcLogin = async (code, state) => {
+  const oidcLogin = async (code, state, provider = 'oidc', error) => {
     try {
-      const affCode = localStorage.getItem('aff');
-      const res = await API.get(`/api/oauth/oidc?code=${code}&state=${state}&aff=${affCode}`);
+      const res = await API.get(`/api/oauth/${provider}`, {
+        params: { code, state, error, aff: localStorage.getItem('aff') }
+      });
       const { success, message } = res.data;
       if (success) {
+        await loadUser();
         if (message === 'bind') {
           showSuccess(t('common.bindOk'));
-          navigate('/panel');
+          navigate('/panel/profile', { replace: true, state: { tab: 'binding' } });
         } else {
-          loadUser();
           loadUserGroup();
           showSuccess(t('common.loginOk'));
-          navigate('/panel');
+          navigate('/panel', { replace: true });
         }
       }
       return { success, message };

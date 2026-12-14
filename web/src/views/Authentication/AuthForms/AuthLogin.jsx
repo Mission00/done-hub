@@ -38,8 +38,16 @@ import Github from 'assets/images/icons/github.svg';
 import Wechat from 'assets/images/icons/wechat.svg';
 import Lark from 'assets/images/icons/lark.svg';
 import Oidc from 'assets/images/icons/oidc.svg';
+import { IconShieldLock } from '@tabler/icons-react';
 import LinuxDoIcon from 'assets/images/icons/LinuxDoIcon';
-import { onGitHubOAuthClicked, onLarkOAuthClicked, onLinuxDoOAuthClicked, onOIDCAuthClicked, onWebAuthnClicked } from 'utils/common';
+import {
+  onGitHubOAuthClicked,
+  onLarkOAuthClicked,
+  onLinuxDoOAuthClicked,
+  onOIDCAuthClicked,
+  onSmartAdminCenterAuthClicked,
+  onWebAuthnClicked
+} from 'utils/common';
 import Webauthn from 'assets/images/icons/webauthn.svg';
 import { useTranslation } from 'react-i18next';
 
@@ -56,10 +64,13 @@ const LoginForm = ({ ...others }) => {
   const siteInfo = useSelector((state) => state.siteInfo);
   // const [checked, setChecked] = useState(true);
 
-  let tripartiteLogin = false;
-  if (siteInfo.github_oauth || siteInfo.wechat_login || siteInfo.lark_client_id || siteInfo.oidc_auth || siteInfo.linuxDo_oauth) {
-    tripartiteLogin = true;
-  }
+  const tripartiteLogin =
+    siteInfo.github_oauth ||
+    siteInfo.wechat_login ||
+    siteInfo.lark_client_id ||
+    siteInfo.oidc_auth ||
+    siteInfo.smart_admin_center_auth ||
+    siteInfo.linuxDo_oauth;
 
   const handleWechatOpen = () => {
     setOpenWechat(true);
@@ -87,6 +98,9 @@ const LoginForm = ({ ...others }) => {
         break;
       case 'oidc':
         onOIDCAuthClicked();
+        break;
+      case 'smart-admin-center':
+        onSmartAdminCenterAuthClicked();
         break;
       case 'linuxdo':
         onLinuxDoOAuthClicked(siteInfo.linuxDo_client_id, true);
@@ -191,6 +205,25 @@ const LoginForm = ({ ...others }) => {
                     <img src={Oidc} alt="oidc" width={25} height={25} style={{ marginRight: matchDownSM ? 8 : 16 }} />
                   </Box>
                   {t('login.useOIDCLogin')}
+                </Button>
+              </AnimateButton>
+            </Grid>
+          )}
+          {siteInfo.smart_admin_center_auth && (
+            <Grid item xs={12}>
+              <AnimateButton>
+                <Button
+                  disableElevation
+                  fullWidth
+                  onClick={() => handleOAuthClick('smart-admin-center')}
+                  size="large"
+                  variant="outlined"
+                  sx={theme.typography.LoginButton}
+                >
+                  <Box sx={{ mr: { xs: 2, sm: 4 }, display: 'flex', alignItems: 'center', color: 'primary.main' }}>
+                    <IconShieldLock size={25} />
+                  </Box>
+                  {t('login.useSmartAdminCenterLogin')}
                 </Button>
               </AnimateButton>
             </Grid>
